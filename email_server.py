@@ -49,6 +49,12 @@ env = Environment(
 )
 template = env.get_template('confirmation.html')
 
+def _redact_email(text, email):
+  """Remove the recipient email address from text so it is not written to logs."""
+  if not email or not isinstance(text, str):
+    return text
+  return text.replace(email, '[redacted]')
+
 class BaseEmailService(demo_pb2_grpc.EmailServiceServicer):
   def Check(self, request, context):
     return health_pb2.HealthCheckResponse(
@@ -91,7 +97,7 @@ class EmailService(BaseEmailService):
       confirmation = template.render(order = order)
     except TemplateError as err:
       context.set_details("An error occurred when preparing the confirmation mail.")
-      logger.error(err.message)
+      logger.error(_redact_email(err.message, email))
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
@@ -99,7 +105,7 @@ class EmailService(BaseEmailService):
       EmailService.send_email(self.client, email, confirmation)
     except GoogleAPICallError as err:
       context.set_details("An error occurred when sending the email.")
-      print(err.message)
+      print(_redact_email(err.message, email))
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
@@ -107,7 +113,7 @@ class EmailService(BaseEmailService):
 
 class DummyEmailService(BaseEmailService):
   def SendOrderConfirmation(self, request, context):
-    logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
+    logger.info('confirmation_requested')
     return demo_pb2.Empty()
 
 class HealthCheck():
