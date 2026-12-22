@@ -107,7 +107,7 @@ class EmailService(BaseEmailService):
 
 class DummyEmailService(BaseEmailService):
   def SendOrderConfirmation(self, request, context):
-    logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
+    logger.info('confirmation_requested')
     return demo_pb2.Empty()
 
 class HealthCheck():

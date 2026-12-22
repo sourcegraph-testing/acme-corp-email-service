@@ -13,5 +13,6 @@ class DummyEmailServiceTest(unittest.TestCase):
       response = service.SendOrderConfirmation(request, None)
 
     self.assertEqual(response, demo_pb2.Empty())
-    self.assertTrue(any("order confirmation" in record.getMessage().lower()
-                        for record in logs.records), logs.output)
+    self.assertEqual(
+        [(record.levelname, record.getMessage()) for record in logs.records],
+        [('INFO', 'confirmation_requested')])
