@@ -17,12 +17,9 @@
 from concurrent import futures
 import argparse
 import os
-import sys
 import time
 import grpc
-import traceback
-from jinja2 import Environment, FileSystemLoader, select_autoescape, TemplateError
-from google.api_core.exceptions import GoogleAPICallError
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from google.auth.exceptions import DefaultCredentialsError
 
 import demo_pb2
@@ -65,7 +62,7 @@ class EmailService(BaseEmailService):
 
   @staticmethod
   def send_email(client, email_address, content):
-    response = client.send_message(
+    client.send_message(
       sender = client.sender_path(project_id, region, sender_id),
       envelope_from_authority = '',
       header_from_authority = '',
@@ -81,25 +78,27 @@ class EmailService(BaseEmailService):
         "html_body": content
       }
     )
-    logger.info("Message sent: {}".format(response.rfc822_message_id))
+    logger.info('confirmation_sent')
 
   def SendOrderConfirmation(self, request, context):
     email = request.email
     order = request.order
 
+    # Exceptions at these boundaries may contain order data. Do not expose
+    # their text or tracebacks, including for unexpected failures.
     try:
       confirmation = template.render(order = order)
-    except TemplateError as err:
+    except Exception:
       context.set_details("An error occurred when preparing the confirmation mail.")
-      logger.error(err.message)
+      logger.error('confirmation_preparation_failed')
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
     try:
       EmailService.send_email(self.client, email, confirmation)
-    except GoogleAPICallError as err:
-      context.set_details("An error occurred when sending the email to {}.".format(email))
-      print(err.message)
+    except Exception:
+      context.set_details("An error occurred when sending the confirmation email.")
+      logger.error('confirmation_send_failed')
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
@@ -107,7 +106,7 @@ class EmailService(BaseEmailService):
 
 class DummyEmailService(BaseEmailService):
   def SendOrderConfirmation(self, request, context):
-    logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
+    logger.info('confirmation_requested')
     return demo_pb2.Empty()
 
 class HealthCheck():
@@ -127,7 +126,7 @@ def start(dummy_mode):
   health_pb2_grpc.add_HealthServicer_to_server(service, server)
 
   port = os.environ.get('PORT', "8080")
-  logger.info("listening on port: "+port)
+  logger.info('email_service_listening')
   server.add_insecure_port('[::]:'+port)
   server.start()
   try:
@@ -153,8 +152,8 @@ def initStackdriverProfiling():
   #       googlecloudprofiler.start(service='email_server', service_version='1.0.0', verbose=0)
   #     logger.info("Successfully started Stackdriver Profiler.")
   #     return
-  #   except (BaseException) as exc:
-  #     logger.info("Unable to start Stackdriver Profiler Python agent. " + str(exc))
+  #   except (BaseException):
+  #     logger.info("Unable to start Stackdriver Profiler Python agent.")
   #     if (retry < 4):
   #       logger.info("Sleeping %d to retry initializing Stackdriver Profiler"%(retry*10))
   #       time.sleep (1)
@@ -194,7 +193,7 @@ if __name__ == '__main__':
 
   except (KeyError, DefaultCredentialsError):
       logger.info("Tracing disabled.")
-  except Exception as e:
-      logger.warn(f"Exception on Cloud Trace setup: {traceback.format_exc()}, tracing disabled.") 
+  except Exception:
+      logger.warning('Cloud Trace setup failed; tracing disabled.')
   
   start(dummy_mode = True)

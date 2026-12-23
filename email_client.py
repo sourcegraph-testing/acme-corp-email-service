@@ -32,8 +32,11 @@ def send_confirmation_email(email, order):
     ))
     logger.info('Request sent.')
   except grpc.RpcError as err:
-    logger.error(err.details())
-    logger.error('{}, {}'.format(err.code().name, err.code().value))
+    # Upstream details (and non-standard status objects) can contain PII.
+    # Only emit names taken from the local gRPC status enum.
+    code = err.code()
+    status = next((item.name for item in grpc.StatusCode if code is item), 'UNKNOWN')
+    logger.error('confirmation_request_failed status=%s', status)
 
 if __name__ == '__main__':
   logger.info('Client for email service.')
