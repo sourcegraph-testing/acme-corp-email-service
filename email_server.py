@@ -20,7 +20,6 @@ import os
 import sys
 import time
 import grpc
-import traceback
 from jinja2 import Environment, FileSystemLoader, select_autoescape, TemplateError
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import DefaultCredentialsError
@@ -81,7 +80,7 @@ class EmailService(BaseEmailService):
         "html_body": content
       }
     )
-    logger.info("Message sent: {}".format(response.rfc822_message_id))
+    logger.info('Message sent.')
 
   def SendOrderConfirmation(self, request, context):
     email = request.email
@@ -89,17 +88,17 @@ class EmailService(BaseEmailService):
 
     try:
       confirmation = template.render(order = order)
-    except TemplateError as err:
+    except TemplateError:
       context.set_details("An error occurred when preparing the confirmation mail.")
-      logger.error(err.message)
+      logger.error('An error occurred when preparing the confirmation mail.')
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
     try:
       EmailService.send_email(self.client, email, confirmation)
-    except GoogleAPICallError as err:
-      context.set_details("An error occurred when sending the email to {}.".format(email))
-      print(err.message)
+    except GoogleAPICallError:
+      context.set_details("An error occurred when sending the confirmation mail.")
+      logger.error('An error occurred when sending the confirmation mail.')
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
@@ -107,7 +106,7 @@ class EmailService(BaseEmailService):
 
 class DummyEmailService(BaseEmailService):
   def SendOrderConfirmation(self, request, context):
-    logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
+    logger.info('confirmation_requested')
     return demo_pb2.Empty()
 
 class HealthCheck():
@@ -127,7 +126,7 @@ def start(dummy_mode):
   health_pb2_grpc.add_HealthServicer_to_server(service, server)
 
   port = os.environ.get('PORT', "8080")
-  logger.info("listening on port: "+port)
+  logger.info('Listening for requests.')
   server.add_insecure_port('[::]:'+port)
   server.start()
   try:
@@ -154,7 +153,7 @@ def initStackdriverProfiling():
   #     logger.info("Successfully started Stackdriver Profiler.")
   #     return
   #   except (BaseException) as exc:
-  #     logger.info("Unable to start Stackdriver Profiler Python agent. " + str(exc))
+  #     logger.info("Unable to start Stackdriver Profiler Python agent.")
   #     if (retry < 4):
   #       logger.info("Sleeping %d to retry initializing Stackdriver Profiler"%(retry*10))
   #       time.sleep (1)
@@ -194,7 +193,7 @@ if __name__ == '__main__':
 
   except (KeyError, DefaultCredentialsError):
       logger.info("Tracing disabled.")
-  except Exception as e:
-      logger.warn(f"Exception on Cloud Trace setup: {traceback.format_exc()}, tracing disabled.") 
+  except Exception:
+      logger.warning('Exception on Cloud Trace setup, tracing disabled.')
   
   start(dummy_mode = True)

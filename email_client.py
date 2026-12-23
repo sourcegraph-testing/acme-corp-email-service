@@ -19,7 +19,7 @@ import grpc
 import demo_pb2
 import demo_pb2_grpc
 
-from logger import getJSONLogger
+from logger import getJSONLogger, redact_emails
 logger = getJSONLogger('emailservice-client')
 
 def send_confirmation_email(email, order):
@@ -32,7 +32,7 @@ def send_confirmation_email(email, order):
     ))
     logger.info('Request sent.')
   except grpc.RpcError as err:
-    logger.error(err.details())
+    logger.error(redact_emails(err.details()))
     logger.error('{}, {}'.format(err.code().name, err.code().value))
 
 if __name__ == '__main__':
