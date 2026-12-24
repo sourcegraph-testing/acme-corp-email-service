@@ -32,7 +32,7 @@ def send_confirmation_email(email, order):
     ))
     logger.info('Request sent.')
   except grpc.RpcError as err:
-    logger.error(err.details())
+    logger.error('Email confirmation RPC failed.')
     logger.error('{}, {}'.format(err.code().name, err.code().value))
 
 if __name__ == '__main__':

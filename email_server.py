@@ -15,12 +15,12 @@
 # limitations under the License.
 
 from concurrent import futures
+from functools import wraps
 import argparse
 import os
 import sys
 import time
 import grpc
-import traceback
 from jinja2 import Environment, FileSystemLoader, select_autoescape, TemplateError
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import DefaultCredentialsError
@@ -58,6 +58,20 @@ class BaseEmailService(demo_pb2_grpc.EmailServiceServicer):
     return health_pb2.HealthCheckResponse(
       status=health_pb2.HealthCheckResponse.UNIMPLEMENTED)
 
+def safe_rpc_errors(handler):
+  """Keep unexpected exception text out of gRPC's logs and UNKNOWN details."""
+  @wraps(handler)
+  def wrapped(self, request, context):
+    try:
+      return handler(self, request, context)
+    except Exception:
+      logger.error('Order confirmation failed.')
+      context.set_code(grpc.StatusCode.UNKNOWN)
+      context.set_details('Order confirmation failed.')
+      return demo_pb2.Empty()
+  return wrapped
+
+
 class EmailService(BaseEmailService):
   def __init__(self):
     raise Exception('cloud mail client not implemented')
@@ -81,25 +95,26 @@ class EmailService(BaseEmailService):
         "html_body": content
       }
     )
-    logger.info("Message sent: {}".format(response.rfc822_message_id))
+    logger.info('Message sent.')
 
+  @safe_rpc_errors
   def SendOrderConfirmation(self, request, context):
     email = request.email
     order = request.order
 
     try:
       confirmation = template.render(order = order)
-    except TemplateError as err:
+    except TemplateError:
       context.set_details("An error occurred when preparing the confirmation mail.")
-      logger.error(err.message)
+      logger.error('An error occurred when preparing the confirmation mail.')
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
     try:
       EmailService.send_email(self.client, email, confirmation)
-    except GoogleAPICallError as err:
-      context.set_details("An error occurred when sending the email to {}.".format(email))
-      print(err.message)
+    except GoogleAPICallError:
+      context.set_details('An error occurred when sending the email.')
+      logger.error('An error occurred when sending the email.')
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
@@ -107,7 +122,7 @@ class EmailService(BaseEmailService):
 
 class DummyEmailService(BaseEmailService):
   def SendOrderConfirmation(self, request, context):
-    logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
+    logger.info('confirmation_requested')
     return demo_pb2.Empty()
 
 class HealthCheck():
@@ -127,7 +142,7 @@ def start(dummy_mode):
   health_pb2_grpc.add_HealthServicer_to_server(service, server)
 
   port = os.environ.get('PORT', "8080")
-  logger.info("listening on port: "+port)
+  logger.info('Listening for email service requests.')
   server.add_insecure_port('[::]:'+port)
   server.start()
   try:
@@ -194,7 +209,7 @@ if __name__ == '__main__':
 
   except (KeyError, DefaultCredentialsError):
       logger.info("Tracing disabled.")
-  except Exception as e:
-      logger.warn(f"Exception on Cloud Trace setup: {traceback.format_exc()}, tracing disabled.") 
+  except Exception:
+      logger.warning('Exception on Cloud Trace setup, tracing disabled.')
   
   start(dummy_mode = True)
