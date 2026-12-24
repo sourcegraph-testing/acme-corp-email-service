@@ -15,12 +15,30 @@
 # limitations under the License.
 
 import logging
+import re
 import sys
 from pythonjsonlogger import jsonlogger
+
+EMAIL_PATTERN = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)*")
+
+
+def redact_emails(text):
+  return EMAIL_PATTERN.sub('[REDACTED_EMAIL]', text)
+
+
+class EmailRedactionFilter(logging.Filter):
+  def filter(self, record):
+    record.msg = redact_emails(record.getMessage())
+    record.args = ()
+    return True
+
 
 # TODO(yoshifumi) this class is duplicated since other Python services are
 # not sharing the modules for logging.
 class CustomJsonFormatter(jsonlogger.JsonFormatter):
+  def format(self, record):
+    return redact_emails(super().format(record))
+
   def add_fields(self, log_record, record, message_dict):
     super(CustomJsonFormatter, self).add_fields(log_record, record, message_dict)
     if not log_record.get('timestamp'):
@@ -32,6 +50,7 @@ class CustomJsonFormatter(jsonlogger.JsonFormatter):
 
 def getJSONLogger(name):
   logger = logging.getLogger(name)
+  logger.addFilter(EmailRedactionFilter())
   handler = logging.StreamHandler(sys.stdout)
   formatter = CustomJsonFormatter('%(timestamp)s %(severity)s %(name)s %(message)s')
   handler.setFormatter(formatter)

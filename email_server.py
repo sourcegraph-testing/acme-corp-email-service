@@ -91,15 +91,15 @@ class EmailService(BaseEmailService):
       confirmation = template.render(order = order)
     except TemplateError as err:
       context.set_details("An error occurred when preparing the confirmation mail.")
-      logger.error(err.message)
+      logger.error('Confirmation template failed: %s', type(err).__name__)
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
     try:
       EmailService.send_email(self.client, email, confirmation)
     except GoogleAPICallError as err:
-      context.set_details("An error occurred when sending the email to {}.".format(email))
-      print(err.message)
+      context.set_details("An error occurred when sending the confirmation email.")
+      logger.error('Confirmation email failed: %s', type(err).__name__)
       context.set_code(grpc.StatusCode.INTERNAL)
       return demo_pb2.Empty()
 
@@ -107,7 +107,7 @@ class EmailService(BaseEmailService):
 
 class DummyEmailService(BaseEmailService):
   def SendOrderConfirmation(self, request, context):
-    logger.info('A request to send order confirmation email to {} has been received.'.format(request.email))
+    logger.info('confirmation_requested')
     return demo_pb2.Empty()
 
 class HealthCheck():
